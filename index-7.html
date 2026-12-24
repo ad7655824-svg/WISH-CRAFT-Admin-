@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wishcraft ad manager</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0 auto;max-width:480px;padding:20px 16px;font:16px/1.5 system-ui,sans-serif}
+label{display:block;font-weight:700;margin:16px 0 4px}
+input,button{width:100%;box-sizing:border-box;font:inherit;padding:12px;border-radius:12px;border:1px solid #9887}
+button{margin-top:14px;font-weight:700;cursor:pointer}
+#up{background:#e8b455;color:#2a1600}
+</style></head><body>
+<h1>Ad manager</h1>
+<label for="key">GitHub token (secret key)</label><input id="key" type="password" autocomplete="off">
+<label for="file">Banner picture or MP4 video (under 10 MB)</label><input id="file" type="file" accept="image/*,video/mp4">
+<label for="link">Advertiser’s website (optional)</label><input id="link" type="url" placeholder="https://">
+<button id="up">Upload ad</button>
+<button id="del">Remove current ad</button>
+<p id="note" role="status"></p>
+<script>
+const API='https://api.github.com/repos/ad7655824-svg/WISH-CRAFT/contents/';
+const $=id=>document.getElementById(id),say=t=>$('note').textContent=t;
+async function call(path,method='GET',body){
+const r=await fetch(API+path,{method,cache:'no-store',headers:{Authorization:'Bearer '+$('key').value.trim(),Accept:'application/vnd.github+json'},body:body&&JSON.stringify(body)});
+if(r.status===404&&method==='GET')return null;
+if(!r.ok)throw Error(r.status===401?'The token is wrong or expired.':'GitHub refused the change ('+r.status+'). Check the token’s permission.');
+return r.json()}
+async function put(path,content){const old=await call(path);await call(path,'PUT',{message:'Update '+path,content,sha:old?old.sha:undefined})}
+async function remove(path){const old=await call(path);if(old)await call(path,'DELETE',{message:'Remove '+path,sha:old.sha})}
+const base64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+async function toJpg(file){const img=await createImageBitmap(file),s=Math.min(1,1600/img.width),c=document.createElement('canvas');
+c.width=img.width*s;c.height=img.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+return new Promise(ok=>c.toBlob(ok,'image/jpeg',.88))}
+async function run(job,done){$('up').disabled=$('del').disabled=true;say('Working…');
+try{if(!$('key').value.trim())throw Error('Enter your token first.');
+if(!await call('index.html'))throw Error('This token can’t see WISH-CRAFT.');await job();say(done)}
+catch(e){say(e.message)}$('up').disabled=$('del').disabled=false}
+$('up').onclick=()=>run(async()=>{const f=$('file').files[0],link=$('link').value.trim();
+if(!f)throw Error('Choose a picture or video first.');
+if(link&&!link.startsWith('https://'))throw Error('The website must start with https://');
+const video=f.type==='video/mp4';if(!video&&!f.type.startsWith('image/'))throw Error('Use a picture or an MP4 video.');
+const blob=video?f:await toJpg(f);if(blob.size>10e6)throw Error('This file is over 10 MB.');
+await put(video?'ad.mp4':'ad.jpg',await base64(blob));await remove(video?'ad.jpg':'ad.mp4');
+if(link)await put('ad-link.txt',btoa(new URL(link).href));else await remove('ad-link.txt')},'Ad uploaded. It appears on your website in a few minutes.');
+$('del').onclick=()=>{if($('del').dataset.sure){delete $('del').dataset.sure;$('del').textContent='Remove current ad';
+run(async()=>{for(const p of['ad.jpg','ad.mp4','ad-link.txt'])await remove(p)},'Ad removed. The website updates in a few minutes.')}
+else{$('del').dataset.sure=1;$('del').textContent='Tap again to remove the ad'}};
+</script></body></html>
